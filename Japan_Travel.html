@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>My Travel Diary</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS Library for reading Excel files directly in browser -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- HTML2PDF Library for Scrapbook Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Disney-inspired Display Font + Clean Body Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Berkshire+Swash&family=Mouse+Memoirs&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --powder-blue: #d4ebf7;
+            --powder-blue-accent: #7fb3d5;
+            --powder-pink: #f9d8e6;
+            --powder-pink-accent: #e598b5;
+            --ink: #2c3e50;
+            --muted: #64748b;
+            --paper: #ffffff;
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            color: var(--ink);
+            min-height: 100vh;
+            position: relative;
+        }
+
+        /* Fixed Pseudo-Element Background for reliable Mobile & Desktop Striped Rendering */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            transition: background-color 0.3s ease;
+        }
+
+        body.theme-blue::before {
+            background-color: var(--powder-blue);
+            background-image: repeating-linear-gradient(
+                90deg,
+                #d4ebf7 0px,
+                #d4ebf7 28px,
+                #ffffff 28px,
+                #ffffff 56px
+            );
+        }
+
+        body.theme-pink::before {
+            background-color: var(--powder-pink);
+            background-image: repeating-linear-gradient(
+                90deg,
+                #f9d8e6 0px,
+                #f9d8e6 28px,
+                #ffffff 28px,
+                #ffffff 56px
+            );
+        }
+
+        /* Disney-style Typography with Emoji Fallback */
+        h1, h2, h3, .disney-font {
+            font-family: 'Waltograph', 'Berkshire Swash', 'Mouse Memoirs', cursive, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+            letter-spacing: 0.5px;
+        }
+
+        .app-container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.55);
+            min-height: 100vh;
+            box-shadow: 0 0 30px rgba(44, 62, 80, 0.08);
+            padding-bottom: 110px;
+            position: relative;
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+        }
+
+        .timeline-wrapper {
+            position: relative;
+            padding: 20px;
+            margin-top: 8px;
+        }
+
+        .timeline-line {
+            position: absolute;
+            top: 36px;
+            bottom: 0;
+            left: 44px;
+            border-left: 2px solid #cbd5e1;
+            z-index: 0;
+        }
+
+        body.theme-blue .timeline-line { border-left-color: var(--powder-blue-accent); }
+        body.theme-pink .timeline-line { border-left-color: var(--powder-pink-accent); }
+
+        .event-node {
+            position: relative;
+            z-index: 1;
+            margin-bottom: 28px;
+            padding-left: 72px;
+            opacity: 0;
+            transform: translateY(12px);
+            transition: opacity 0.35s ease, transform 0.35s ease;
+        }
+        .event-node.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Non-clickable static emoticon badge */
+        .stop-badge-wrapper {
+            position: absolute;
+            left: 4px;
+            top: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 80px;
+            z-index: 2;
+            user-select: none;
+        }
+
+        .stop-badge {
+            width: 52px;
+            height: 52px;
+            background: #ffffff;
+            border: 2px solid var(--powder-blue-accent);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+            font-size: 1.55rem;
+            line-height: 1;
+            color: var(--ink);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+
+        body.theme-pink .stop-badge {
+            border-color: var(--powder-pink-accent);
+        }
+
+        .event-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 18px;
+            border: 1.5px solid #e2e8f0;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+            position: relative;
+            color: var(--ink);
+        }
+
+        body.theme-blue .event-card { border-color: #bdddf0; }
+        body.theme-pink .event-card { border-color: #f3c1d4; }
+
+        /* Clean Memory Entry */
+        .memory-entry {
+            background: #f8fafc;
+            border-radius: 14px;
+            padding: 14px 16px;
+            border: 1px solid #e2e8f0;
+            margin-top: 14px;
+            color: var(--ink);
+        }
+
+        .photo-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .photo-frame {
+            background: #ffffff;
+            padding: 5px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+            width: 115px;
+            height: 115px;
+            overflow: hidden;
+        }
+
+        .simple-btn {
+            background-color: #ffffff;
+            color: var(--ink);
+            border: 1.5px solid #cbd5e1;
+            border-radius: 999px;
+            padding: 9px 18px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .simple-btn:hover { background-color: #f8fafc; }
+        .simple-btn:active { transform: scale(0.98); }
+
+        .btn-primary-soft {
+            background-color: #e6f3fa;
+            border-color: var(--powder-blue-accent);
+            color: #1e3a5f;
+        }
+        body.theme-pink .btn-primary-soft {
+            background-color: #fce7f0;
+            border-color: var(--powder-pink-accent);
+            color: #5b233a;
+        }
+
+        .btn-dark {
+            background-color: var(--ink);
+            border-color: var(--ink);
+            color: #ffffff;
+        }
+        .btn-dark:hover { background-color: #1e293b; }
+
+        /* Clean Text Pill Mood Selector */
+        .mood-selector input[type="radio"] { display: none; }
+        .mood-selector label {
+            font-size: 0.8rem;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1.5px solid #cbd5e1;
+            background: #ffffff;
+            color: var(--muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-block;
+        }
+        .mood-selector input[type="radio"]:checked + label {
+            background: var(--ink);
+            border-color: var(--ink);
+            color: #ffffff;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(3px);
+            z-index: 1000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+        .modal-overlay.active { display: flex; opacity: 1; }
+
+        .modal-content {
+            background: var(--paper);
+            width: 100%;
+            max-width: 440px;
+            border-radius: 22px;
+            padding: 24px;
+            border: 1.5px solid #e2e8f0;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+            position: relative;
+            max-height: 90vh;
+            overflow-y: auto;
+            color: var(--ink);
+        }
+
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .toast {
+            background: var(--ink);
+            color: #ffffff;
+            padding: 10px 20px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            animation: slideUp 0.25s forwards, fadeOut 0.25s forwards 2.8s;
+        }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+        /* Per-Place PDF Scrapbook Layout Styling (Dedicated Page Break Per Place) */
+        .pdf-place-page {
+            width: 210mm;
+            min-height: 296mm;
+            padding: 13mm 15mm;
+            box-sizing: border-box;
+            color: var(--ink);
+            position: relative;
+        }
+        .pdf-place-page.pdf-theme-blue {
+            background-color: #d4ebf7;
+            background-image: repeating-linear-gradient(
+                90deg,
+                #d4ebf7 0px,
+                #d4ebf7 28px,
+                #ffffff 28px,
+                #ffffff 56px
+            );
+        }
+        .pdf-place-page.pdf-theme-pink {
+            background-color: #f9d8e6;
+            background-image: repeating-linear-gradient(
+                90deg,
+                #f9d8e6 0px,
+                #f9d8e6 28px,
+                #ffffff 28px,
+                #ffffff 56px
+            );
+        }
+        .pdf-page-break {
+            page-break-before: always;
+            break-before: page;
+        }
+        .pdf-avoid-break {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .pdf-place-card {
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 16px 20px;
+        }
+        .pdf-theme-blue .pdf-place-card {
+            border: 1.5px solid #7fb3d5;
+        }
+        .pdf-theme-pink .pdf-place-card {
+            border: 1.5px solid #e598b5;
+        }
+        .pdf-photo-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 14px;
+            margin-top: 14px;
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+        .pdf-photo-item {
+            width: 172px;
+            height: 158px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8fafc;
+            padding: 5px;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            box-sizing: border-box;
+            line-height: 0;
+        }
+    </style>
+</head>
+<body class="theme-blue">
+
+    <!-- PDF Export Button - Bottom Left -->
+    <button onclick="exportToPDF()" id="pdf-export-btn" class="fixed bottom-5 left-5 bg-white/95 px-3.5 py-2 rounded-full border border-slate-300 shadow-md z-[9000] hover:bg-slate-50 transition-colors text-xs font-bold text-slate-700 cursor-pointer" title="Export All Days to PDF">
+        Export PDF
+    </button>
+
+    <div class="app-container" id="printable-area">
+        
+        <!-- Header -->
+        <header class="bg-white/90 px-5 py-4 rounded-b-3xl border-b border-slate-200 sticky top-0 z-50 shadow-sm backdrop-blur-md" id="main-header">
+            <div class="flex justify-between items-center mb-2">
+                <button class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-full border border-slate-200 transition-colors" onclick="openExcelModal()">
+                    Import Excel
+                </button>
+                
+                <button class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-full border border-slate-200 transition-colors" onclick="openTripsModal()">
+                    My Trips
+                </button>
+            </div>
+            <div class="text-center">
+                <h1 class="text-3xl disney-font text-slate-800 leading-tight" id="active-trip-title">My Travel Diary</h1>
+                <p class="text-slate-500 font-bold text-xs tracking-wide mt-1" id="day-subtitle">Fresh Start</p>
+            </div>
+        </header>
+
+        <!-- Timeline Container -->
+        <div class="timeline-wrapper" id="timeline-container">
+            <!-- Content injected by JS -->
+        </div>
+
+        <!-- End of Day Controls -->
+        <div class="p-6 space-y-3" id="controls-container">
+            <button class="simple-btn btn-primary-soft w-full justify-center" onclick="openAdhocModal()">
+                + Add a Stop
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Switch Trips & Create New Trip Modal -->
+    <div class="modal-overlay" id="trips-modal" onclick="closeModal(event, 'trips-modal')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-3 border-b border-slate-200 pb-2">
+                <h2 class="text-2xl text-slate-800 disney-font">My Trip Profiles</h2>
+                <button class="bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center font-bold text-slate-600" onclick="closeModal(true, 'trips-modal')">&times;</button>
+            </div>
+
+            <p class="text-xs font-semibold text-slate-500 mb-4 leading-relaxed">
+                Manage separate travel diaries for different destinations. Choose an active trip, rename or create a new trip, or back up your photos and tickets.
+            </p>
+
+            <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 mb-4">
+                <label class="block font-bold text-xs text-slate-600 mb-1.5 uppercase tracking-wide">Rename Current Trip</label>
+                <div class="flex gap-2">
+                    <input type="text" id="rename-trip-input" class="flex-1 p-2 border border-slate-300 rounded-xl font-semibold text-slate-700 text-sm bg-white" placeholder="Trip Name">
+                    <button class="simple-btn btn-dark text-xs py-2 px-4" onclick="renameActiveTrip()">Save</button>
+                </div>
+            </div>
+
+            <label class="block font-bold text-xs text-slate-600 mb-2 uppercase tracking-wide">Select Active Trip</label>
+            <div id="trips-list-container" class="space-y-2 mb-5 max-h-[160px] overflow-y-auto p-1"></div>
+
+            <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 mb-4">
+                <h3 class="font-bold text-slate-700 text-sm mb-2">Create New Trip Profile</h3>
+                <input type="text" id="new-trip-name" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 font-semibold text-slate-700 text-sm bg-white" placeholder="e.g. Japan December 2026">
+                <button class="simple-btn btn-dark w-full justify-center text-xs py-2" onclick="createNewTrip()">Create New Trip</button>
+            </div>
+
+            <div class="border-t border-slate-200 pt-3 space-y-2">
+                <button class="w-full text-center text-xs text-slate-700 font-bold hover:underline py-1" onclick="exportTripData()">
+                    Backup Current Trip (JSON)
+                </button>
+                <button class="w-full text-center text-xs text-slate-700 font-bold hover:underline py-1" onclick="document.getElementById('import-trip-file').click()">
+                    Import Trip Backup (JSON)
+                </button>
+                <input type="file" id="import-trip-file" accept=".json" class="hidden" onchange="importTripData(event)">
+            </div>
+        </div>
+    </div>
+
+    <!-- Place Info & Tickets Modal (Only How to Reach, Tickets, and Additional Info) -->
+    <div class="modal-overlay" id="detail-modal" onclick="closeModal(event, 'detail-modal')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <button class="absolute top-4 right-4 bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center font-bold text-slate-600" onclick="closeModal(true, 'detail-modal')">&times;</button>
+            
+            <div class="mb-4 border-b border-slate-200 pb-3 pr-8">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1" id="m-time-badge">Place Info & Tickets</span>
+                <h2 class="text-3xl text-slate-800 disney-font leading-tight" id="m-title">Title</h2>
+            </div>
+            
+            <div class="space-y-3">
+                <!-- 1. How to Reach -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <h3 class="font-bold text-slate-700 text-sm mb-1">How to Reach</h3>
+                    <p class="text-slate-600 text-sm whitespace-pre-wrap" id="m-transit">Transit info</p>
+                </div>
+
+                <!-- 2. Tickets -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <h3 class="font-bold text-slate-700 text-sm mb-1">Tickets</h3>
+                    <div id="m-ticket-display" class="mb-2 hidden flex-col gap-1.5"></div>
+                    <button class="text-xs bg-white hover:bg-slate-100 text-slate-700 font-bold px-3 py-1.5 rounded-full border border-slate-300 transition-colors mt-1" onclick="toggleTicketInput()">
+                        + Attach Ticket or Link
+                    </button>
+                    <div id="m-ticket-input-area" class="hidden flex-col gap-2 mt-2 pt-2 border-t border-slate-200">
+                        <input type="text" id="m-ticket-link" class="w-full p-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 bg-white" placeholder="Optional: Paste web link or ticket note...">
+                        <input type="file" id="m-ticket-files" multiple accept=".pdf, image/*" class="w-full p-2 border border-slate-300 rounded-xl text-xs text-slate-600 bg-white">
+                        <button class="simple-btn btn-dark w-full text-xs py-1.5 justify-center" onclick="saveTicket()">Save Ticket</button>
+                    </div>
+                    <input type="hidden" id="m-ticket-event-id">
+                </div>
+
+                <!-- 3. Additional Info -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <h3 class="font-bold text-slate-700 text-sm mb-1">Additional Info</h3>
+                    <p class="text-slate-600 text-sm whitespace-pre-wrap" id="m-additional">Additional info</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Ad-Hoc Stop Modal -->
+    <div class="modal-overlay" id="adhoc-modal" onclick="closeModal(event, 'adhoc-modal')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-200 pb-2">
+                <h2 class="text-2xl text-slate-800 disney-font" id="adhoc-modal-title">Add a Stop</h2>
+                <button class="bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center font-bold text-slate-600" onclick="closeModal(true, 'adhoc-modal')">&times;</button>
+            </div>
+            <input type="hidden" id="adhoc-edit-id" value="">
+            
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Circle Emoticon (Optional)</label>
+            <input type="text" id="adhoc-icon" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 font-semibold text-slate-700 text-sm" placeholder="e.g. 🍜 or ☕">
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Place Name</label>
+            <input type="text" id="adhoc-title" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 font-semibold text-slate-700 text-sm" placeholder="e.g. Local Ramen Shop">
+            
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Time (Optional - auto-sorts timeline)</label>
+            <input type="text" id="adhoc-time" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 font-semibold text-slate-700 text-sm" placeholder="e.g. 01:00 PM">
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">How to Reach (Optional)</label>
+            <input type="text" id="adhoc-transit" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 font-semibold text-slate-700 text-sm" placeholder="e.g. 5 min walk from station">
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Additional Info (Optional)</label>
+            <textarea id="adhoc-desc" class="w-full p-2.5 border border-slate-300 rounded-xl mb-3 text-slate-700 text-sm" rows="2" placeholder="Notes, timings, or tips..."></textarea>
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Attach Photos (Optional)</label>
+            <input type="file" id="adhoc-file" multiple accept="image/*" class="w-full p-2 border border-slate-300 rounded-xl mb-4 text-xs text-slate-600 bg-slate-50">
+
+            <div class="flex gap-2">
+                <button class="simple-btn w-1/2 justify-center" onclick="closeModal(true, 'adhoc-modal')">Cancel</button>
+                <button class="simple-btn btn-dark w-1/2 justify-center" onclick="saveAdhocPlace()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Excel / CSV Import Modal -->
+    <div class="modal-overlay" id="excel-modal" onclick="closeModal(event, 'excel-modal')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-200 pb-2">
+                <h2 class="text-2xl text-slate-800 disney-font">Import Excel / CSV</h2>
+                <button class="bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center font-bold text-slate-600" onclick="closeModal(true, 'excel-modal')">&times;</button>
+            </div>
+
+            <p class="text-xs font-semibold text-slate-500 mb-4 leading-relaxed">
+                Upload your itinerary spreadsheet (.xlsx or .csv). Put your circle emoticons in <strong>Column A</strong>, and use <strong>Day Title</strong> (e.g. <em>Day 0: Arrival</em>, <em>Day 1: Tokyo</em>) to group days.
+            </p>
+
+            <div class="mb-4">
+                <button class="simple-btn w-full justify-center text-xs py-2 mb-4" onclick="downloadExcelTemplate()">
+                    Download Sample Excel Template (.xlsx)
+                </button>
+                
+                <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Choose Excel File</label>
+                <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv" class="w-full p-3 border border-dashed border-slate-300 rounded-xl bg-slate-50 font-semibold text-slate-700 text-xs cursor-pointer">
+            </div>
+
+            <div class="flex gap-2 mb-3">
+                <button class="simple-btn w-1/2 justify-center" onclick="closeModal(true, 'excel-modal')">Cancel</button>
+                <button class="simple-btn btn-dark w-1/2 justify-center" onclick="processUploadedExcel()">Import</button>
+            </div>
+
+            <button class="w-full text-center text-xs text-red-600 font-bold hover:underline py-1" onclick="clearItinerary()">
+                Clear Current Itinerary (Blank Reset)
+            </button>
+        </div>
+    </div>
+
+    <!-- Edit Memory Modal (Only Mood & Photos) -->
+    <div class="modal-overlay" id="edit-memory-modal" onclick="closeModal(event, 'edit-memory-modal')">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-200 pb-2">
+                <h2 class="text-2xl text-slate-800 disney-font">Edit Memory</h2>
+                <button class="bg-slate-100 hover:bg-slate-200 rounded-full w-8 h-8 flex items-center justify-center font-bold text-slate-600" onclick="closeModal(true, 'edit-memory-modal')">&times;</button>
+            </div>
+
+            <label class="block font-bold text-xs text-slate-600 mb-2 uppercase tracking-wide">Mood</label>
+            <div class="mood-selector flex flex-wrap gap-2 mb-4">
+                <div>
+                    <input type="radio" name="edit-mood" id="em1" value="Excited">
+                    <label for="em1">Excited</label>
+                </div>
+                <div>
+                    <input type="radio" name="edit-mood" id="em2" value="Happy">
+                    <label for="em2">Happy</label>
+                </div>
+                <div>
+                    <input type="radio" name="edit-mood" id="em3" value="Okay">
+                    <label for="em3">Okay</label>
+                </div>
+                <div>
+                    <input type="radio" name="edit-mood" id="em4" value="Tired">
+                    <label for="em4">Tired</label>
+                </div>
+            </div>
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Current Photos</label>
+            <div id="edit-photo-grid" class="flex flex-wrap gap-2 mb-3 min-h-[50px] p-2 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+                <!-- Managed by JS -->
+            </div>
+
+            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Add More Photos</label>
+            <input type="file" id="edit-files" multiple accept="image/*" class="w-full p-2 border border-slate-300 rounded-xl mb-4 text-xs text-slate-600 bg-slate-50">
+
+            <div class="flex gap-2 mb-2">
+                <button class="simple-btn btn-dark w-full justify-center" onclick="saveEditedMemory()">Save Changes</button>
+            </div>
+            <button class="w-full text-center text-xs text-red-600 font-bold hover:underline py-2" onclick="deleteMemoryEntry()">Delete This Memory</button>
+        </div>
+    </div>
+
+    <div id="toast-container"></div>
+
+    <script>
+        // ----------------------------------------------------------------------
+        // BLANK BASE ITINERARY (FRESH START)
+        // ----------------------------------------------------------------------
+        const baseItinerary = [];
+
+        // ----------------------------------------------------------------------
+        // HELPERS
+        // ----------------------------------------------------------------------
+        function stripEmojis(str) {
+            if (!str || typeof str !== 'string') return str;
+            return str.replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').replace(/\s+/g, ' ').trim();
+        }
+
+        function escapeHtml(str) {
+            if (!str || typeof str !== 'string') return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function normalizeMood(mood) {
+            const map = { '🤩': 'Excited', '😄': 'Happy', '🙂': 'Okay', '😐': 'Tired' };
+            if (map[mood]) return map[mood];
+            const clean = stripEmojis(mood);
+            return clean || 'Happy';
+        }
+
+        // Extract only emoticons/symbols from Column A (never show numbers in the circle)
+        function extractCircleEmoticon(rawVal) {
+            if (rawVal === undefined || rawVal === null) return '';
+            const str = String(rawVal).trim();
+            if (!str) return '';
+            // Remove ASCII digits so numbers never appear in the circle
+            const withoutNumbers = str.replace(/[0-9]/g, '').trim();
+            return withoutNumbers;
+        }
+
+        // Parse 12-hour (e.g. "09:00 AM", "1:00 PM", "1 pm") or 24-hour ("13:00") time into minutes
+        function parseTimeToMinutes(timeStr) {
+            if (!timeStr || typeof timeStr !== 'string') return null;
+            const cleaned = stripEmojis(timeStr).trim();
+            if (!cleaned) return null;
+
+            const match12 = cleaned.match(/^(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)$/i);
+            if (match12) {
+                let hours = parseInt(match12[1], 10);
+                const mins = match12[2] ? parseInt(match12[2], 10) : 0;
+                const period = match12[3].toLowerCase().replace(/\./g, '');
+                if (hours < 1 || hours > 12 || mins < 0 || mins > 59) return null;
+                if (period === 'am') {
+                    if (hours === 12) hours = 0;
+                } else if (period === 'pm') {
+                    if (hours !== 12) hours += 12;
+                }
+                return hours * 60 + mins;
+            }
+
+            const match24 = cleaned.match(/^(\d{1,2}):(\d{2})$/);
+            if (match24) {
+                const hours = parseInt(match24[1], 10);
+                const mins = parseInt(match24[2], 10);
+                if (hours < 0 || hours > 23 || mins < 0 || mins > 59) return null;
+                return hours * 60 + mins;
+            }
+
+            return null;
+        }
+
+        // Returns a day's stops sorted chronologically when times are present, preserving untimed stops
+        function getEventsForDay(dayIndex) {
+            const activeItinerary = getActiveItinerary();
+            const dayData = activeItinerary[dayIndex] || { events: [] };
+            const baseEvents = dayData.events || [];
+            const adhocEvents = (appState.adhocPlaces && appState.adhocPlaces[dayIndex]) || [];
+            const combined = [...baseEvents, ...adhocEvents];
+
+            const timedItems = [];
+            combined.forEach((ev, idx) => {
+                if (!ev) return;
+                const mins = parseTimeToMinutes(ev.time);
+                if (mins !== null) {
+                    timedItems.push({ ev, mins, origIdx: idx });
+                }
+            });
+
+            if (timedItems.length <= 1) return combined;
+
+            timedItems.sort((a, b) => a.mins - b.mins || a.origIdx - b.origIdx);
+
+            let timedCursor = 0;
+            return combined.map((ev) => {
+                if (!ev) return ev;
+                if (parseTimeToMinutes(ev.time) !== null) {
+                    return timedItems[timedCursor++].ev;
+                }
+                return ev;
+            });
+        }
+
+        // ----------------------------------------------------------------------
+        // INDEXEDDB LARGE-CAPACITY OFFLINE STORAGE (Supports Unlimited Photos)
+        // ----------------------------------------------------------------------
+        const DB_NAME = 'TravelMemoryDiaryCleanDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'appStore';
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME);
+                    }
+                };
+                request.onsuccess = (e) => resolve(e.target.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function dbGet(key) {
+            try {
+                const db = await openDB();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readonly');
+                    const store = tx.objectStore(STORE_NAME);
+                    const req = store.get(key);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (e) {
+                console.warn('IndexedDB read fallback:', e);
+                return null;
+            }
+        }
+
+        async function dbSet(key, val) {
+            try {
+                const db = await openDB();
+                return new Promise((resolve, reject) => {
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    const req = store.put(val, key);
+                    req.onsuccess = () => resolve();
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (e) {
+                console.error('IndexedDB write error:', e);
+                showToast("Storage warning: could not save to browser database.");
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // MULTI-TRIP STORAGE CONTROLLER
+        // ----------------------------------------------------------------------
+        let trips = {};
+        let activeTripId = 'trip_default';
+        let appState = { currentDay: 0, adhocPlaces: {} };
+        let journalData = {};
+
+        async function initStorage() {
+            let storedTrips = await dbGet('travelApp_trips');
+            let storedActiveId = await dbGet('travelApp_activeTripId');
+
+            if (storedTrips && Object.keys(storedTrips).length > 0) {
+                trips = storedTrips;
+                activeTripId = (storedActiveId && trips[storedActiveId]) ? storedActiveId : Object.keys(trips)[0];
+            } else {
+                activeTripId = 'trip_default';
+                trips['trip_default'] = {
+                    id: 'trip_default',
+                    name: 'My Travel Diary',
+                    itinerary: null,
+                    journal: {},
+                    tickets: {},
+                    state: { currentDay: 0, adhocPlaces: {} }
+                };
+            }
+
+            await saveAllTrips();
+            loadActiveTripData();
+            renderTimeline();
+        }
+
+        async function saveAllTrips() {
+            await dbSet('travelApp_trips', trips);
+            await dbSet('travelApp_activeTripId', activeTripId);
+        }
+
+        function loadActiveTripData() {
+            const current = getCurrentTrip();
+            if (!current.state) current.state = { currentDay: 0, adhocPlaces: {} };
+            if (!current.journal) current.journal = {};
+            if (!current.tickets) current.tickets = {};
+            appState = current.state;
+            journalData = current.journal;
+            
+            const titleEl = document.getElementById('active-trip-title');
+            if (titleEl) titleEl.innerText = stripEmojis(current.name) || 'My Travel Diary';
+        }
+
+        function getCurrentTrip() {
+            if (!trips[activeTripId]) {
+                activeTripId = 'trip_' + Date.now();
+                trips[activeTripId] = { id: activeTripId, name: 'My Travel Diary', itinerary: null, journal: {}, tickets: {}, state: { currentDay: 0, adhocPlaces: {} } };
+            }
+            return trips[activeTripId];
+        }
+
+        async function saveState() { getCurrentTrip().state = appState; await saveAllTrips(); }
+        async function saveJournalData() { getCurrentTrip().journal = journalData; await saveAllTrips(); }
+        
+        function getActiveItinerary() {
+            const current = getCurrentTrip();
+            if (current.itinerary && Array.isArray(current.itinerary) && current.itinerary.length > 0) {
+                return current.itinerary;
+            }
+            return baseItinerary;
+        }
+
+        function getTotalDays() {
+            const activeItinerary = getActiveItinerary();
+            const adhocKeys = Object.keys(appState.adhocPlaces || {})
+                .filter(k => Array.isArray(appState.adhocPlaces[k]) && appState.adhocPlaces[k].length > 0)
+                .map(k => parseInt(k, 10))
+                .filter(n => !isNaN(n));
+            const maxAdhocDay = adhocKeys.length > 0 ? Math.max(...adhocKeys) + 1 : 0;
+            return Math.max(activeItinerary.length, maxAdhocDay);
+        }
+
+        // ----------------------------------------------------------------------
+        // TRIPS MANAGEMENT MODAL LOGIC
+        // ----------------------------------------------------------------------
+        function openTripsModal() {
+            const renameInput = document.getElementById('rename-trip-input');
+            if (renameInput) renameInput.value = stripEmojis(getCurrentTrip().name) || '';
+            renderTripsList();
+            document.getElementById('trips-modal').classList.add('active');
+        }
+
+        async function renameActiveTrip() {
+            const renameInput = document.getElementById('rename-trip-input');
+            const newName = renameInput ? stripEmojis(renameInput.value.trim()) : '';
+            if (!newName) { showToast("Please enter a trip name."); return; }
+            getCurrentTrip().name = newName;
+            await saveAllTrips();
+            loadActiveTripData();
+            renderTripsList();
+            showToast("Trip name updated.");
+        }
+
+        function renderTripsList() {
+            const container = document.getElementById('trips-list-container');
+            if (!container) return;
+            let html = '';
+            Object.keys(trips).forEach(id => {
+                const trip = trips[id];
+                const isActive = id === activeTripId;
+                const cleanName = stripEmojis(trip.name) || 'Untitled Trip';
+                html += `
+                    <div class="flex items-center justify-between p-3 rounded-xl border ${isActive ? 'bg-slate-100 border-slate-400 font-bold' : 'bg-white border-slate-200'}">
+                        <div class="flex items-center gap-2 cursor-pointer flex-1" onclick="switchTrip('${id}')">
+                            <span class="text-xs px-2 py-0.5 rounded-full ${isActive ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-600'}">${isActive ? 'Active' : 'Trip'}</span>
+                            <span class="text-sm font-bold text-slate-800">${escapeHtml(cleanName)}</span>
+                        </div>
+                        ${Object.keys(trips).length > 1 ? `<button class="text-xs text-red-600 hover:underline px-2 py-1 font-bold" onclick="deleteTrip('${id}')">Delete</button>` : ''}
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        async function switchTrip(id) {
+            if (!trips[id]) return;
+            activeTripId = id;
+            await saveAllTrips();
+            loadActiveTripData();
+            closeModal(true, 'trips-modal');
+            renderTimeline();
+            showToast(`Switched to ${stripEmojis(getCurrentTrip().name)}`);
+        }
+
+        async function createNewTrip() {
+            const nameInput = document.getElementById('new-trip-name');
+            const name = nameInput ? stripEmojis(nameInput.value.trim()) : '';
+            if (!name) { showToast("Please enter a trip name."); return; }
+            const newId = 'trip_' + Date.now();
+            trips[newId] = { id: newId, name: name, itinerary: null, journal: {}, tickets: {}, state: { currentDay: 0, adhocPlaces: {} } };
+            activeTripId = newId;
+            await saveAllTrips();
+            loadActiveTripData();
+            if (nameInput) nameInput.value = '';
+            closeModal(true, 'trips-modal');
+            renderTimeline();
+            showToast(`Created ${name}.`);
+        }
+
+        async function deleteTrip(id) {
+            if (confirm("Are you sure you want to delete this entire trip diary?")) {
+                delete trips[id];
+                if (activeTripId === id) activeTripId = Object.keys(trips)[0];
+                await saveAllTrips();
+                loadActiveTripData();
+                renderTripsList();
+                renderTimeline();
+                showToast("Trip deleted.");
+            }
+        }
+
+        function exportTripData() {
+            const jsonStr = JSON.stringify(getCurrentTrip());
+            const blob = new Blob([jsonStr], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", url);
+            const cleanFileName = stripEmojis(getCurrentTrip().name).replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'trip';
+            downloadAnchor.setAttribute("download", `${cleanFileName}_backup.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast("Trip backup exported.");
+        }
+
+        function importTripData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const importedTrip = JSON.parse(e.target.result);
+                    if (importedTrip && importedTrip.name) {
+                        const newId = 'trip_' + Date.now();
+                        importedTrip.id = newId;
+                        trips[newId] = importedTrip;
+                        activeTripId = newId;
+                        await saveAllTrips();
+                        loadActiveTripData();
+                        closeModal(true, 'trips-modal');
+                        renderTimeline();
+                        showToast("Trip restored from backup.");
+                    } else { showToast("Invalid backup file format."); }
+                } catch(err) { showToast("Error importing trip file."); }
+            };
+            reader.readAsText(file);
+        }
+
+        // ----------------------------------------------------------------------
+        // ALL-DAYS PDF SCRAPBOOK GENERATOR (Every Place Starts on a New Page)
+        // ----------------------------------------------------------------------
+        async function exportToPDF() {
+            const activeItinerary = getActiveItinerary();
+            const totalDays = getTotalDays();
+            if (totalDays === 0) {
+                showToast("Nothing to export yet. Import Excel or add a stop first.");
+                return;
+            }
+
+            const trip = getCurrentTrip();
+            const cleanTripTitle = stripEmojis(trip.name) || 'Travel Diary';
+            const cleanFileName = cleanTripTitle.replace(/[^a-z0-9]/gi, '_') || 'Travel';
+
+            const loadingOverlay = document.createElement('div');
+            loadingOverlay.setAttribute('data-html2canvas-ignore', 'true');
+            loadingOverlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:99999;display:flex;align-items:center;justify-content:center;color:#ffffff;font-weight:800;font-size:1rem;backdrop-filter:blur(4px);';
+            loadingOverlay.innerHTML = '<div style="background:#1e293b;padding:18px 28px;border-radius:999px;border:1px solid #475569;box-shadow:0 10px 25px rgba(0,0,0,0.3);">Generating All-Days PDF...</div>';
+            document.body.appendChild(loadingOverlay);
+
+            const pdfWrapper = document.createElement('div');
+            pdfWrapper.id = 'pdf-export-staging';
+            pdfWrapper.style.width = '210mm';
+            pdfWrapper.style.margin = '0 auto';
+            pdfWrapper.style.background = '#ffffff';
+
+            let fullHtml = '';
+            let isFirstPageOverall = true;
+
+            for (let dayIdx = 0; dayIdx < totalDays; dayIdx++) {
+                const dayData = activeItinerary[dayIdx] || { dayText: `Day ${dayIdx}`, events: [] };
+                const themeClass = (dayIdx % 2 === 0) ? 'pdf-theme-blue' : 'pdf-theme-pink';
+                const cleanDayText = stripEmojis(dayData.dayText) || `Day ${dayIdx}`;
+                const allEvents = getEventsForDay(dayIdx);
+
+                if (allEvents.length === 0) {
+                    const breakClass = isFirstPageOverall ? '' : 'pdf-page-break';
+                    isFirstPageOverall = false;
+                    fullHtml += `
+                        <div class="pdf-place-page ${themeClass} ${breakClass}">
+                            <div class="pdf-avoid-break" style="background: #ffffff; border-radius: 18px; padding: 12px 18px; margin-bottom: 16px; border: 1.5px solid #cbd5e1; text-align: center;">
+                                ${dayIdx === 0 ? `<div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 3px;">${escapeHtml(cleanTripTitle)}</div>` : ''}
+                                <h2 class="disney-font" style="font-size: 1.75rem; color: #1e293b; margin: 0; line-height: 1.2;">${escapeHtml(cleanDayText)}</h2>
+                            </div>
+                            <div class="pdf-place-card">
+                                <p style="font-size: 0.9rem; color: #64748b; margin: 0;">No places listed for this day.</p>
+                            </div>
+                        </div>`;
+                    continue;
+                }
+
+                // Every single place gets its own dedicated page break
+                allEvents.forEach((ev, evIdx) => {
+                    if (!ev) return;
+                    const placeTitle = String(ev.title || 'Destination').trim();
+                    const placeTime = stripEmojis(ev.time || '');
+                    const entries = journalData[ev.id] || [];
+
+                    // Build clean page-sized chunks (max 4 photo rows = 12 photos on page 1 of a place, max 5 rows = 15 photos on overflow pages)
+                    const placePages = [{ rows: [], isContinuation: false }];
+                    let currentRowCount = 0;
+
+                    entries.forEach((entry) => {
+                        const moodLabel = normalizeMood(entry.mood);
+                        const imgs = (entry.images && Array.isArray(entry.images)) ? entry.images : [];
+
+                        // Start a fresh page chunk if current page already has 4 rows (or 5 on continuation)
+                        const maxRowsHere = placePages[placePages.length - 1].isContinuation ? 5 : 4;
+                        if (currentRowCount >= maxRowsHere) {
+                            placePages.push({ rows: [], isContinuation: true });
+                            currentRowCount = 0;
+                        }
+
+                        // Add mood header row
+                        placePages[placePages.length - 1].rows.push({ type: 'mood', mood: moodLabel });
+
+                        // Chunk photos into rows of 3
+                        for (let i = 0; i < imgs.length; i += 3) {
+                            const limit = placePages[placePages.length - 1].isContinuation ? 5 : 4;
+                            if (currentRowCount >= limit) {
+                                placePages.push({ rows: [], isContinuation: true });
+                                currentRowCount = 0;
+                            }
+                            placePages[placePages.length - 1].rows.push({
+                                type: 'photos',
+                                images: imgs.slice(i, i + 3)
+                            });
+                            currentRowCount++;
+                        }
+                    });
+
+                    placePages.forEach((pageObj) => {
+                        const breakClass = isFirstPageOverall ? '' : 'pdf-page-break';
+                        isFirstPageOverall = false;
+
+                        let bodyHtml = '';
+                        pageObj.rows.forEach((item, rIdx) => {
+                            if (item.type === 'mood') {
+                                bodyHtml += `
+                                    <div class="pdf-avoid-break" style="${rIdx > 0 ? 'margin-top: 14px; padding-top: 10px; border-top: 1px solid #e2e8f0;' : 'margin-top: 8px;'} display: flex; align-items: center; gap: 8px;">
+                                        <span style="font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em;">Mood:</span>
+                                        <span style="background: #2c3e50; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 11px; border-radius: 999px;">${escapeHtml(item.mood)}</span>
+                                    </div>`;
+                            } else if (item.type === 'photos') {
+                                bodyHtml += `<div class="pdf-photo-row">`;
+                                item.images.forEach((src) => {
+                                    bodyHtml += `
+                                        <div class="pdf-photo-item">
+                                            <img src="${src}" style="border-radius: 7px; display: block;">
+                                        </div>`;
+                                });
+                                bodyHtml += `</div>`;
+                            }
+                        });
+
+                        fullHtml += `
+                            <div class="pdf-place-page ${themeClass} ${breakClass}">
+                                <div class="pdf-avoid-break" style="background: #ffffff; border-radius: 18px; padding: 11px 18px; margin-bottom: 14px; border: 1.5px solid #cbd5e1; text-align: center;">
+                                    ${dayIdx === 0 && evIdx === 0 && !pageObj.isContinuation ? `<div style="font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin-bottom: 2px;">${escapeHtml(cleanTripTitle)}</div>` : ''}
+                                    <div style="font-size: 12px; font-weight: 800; color: #475569; letter-spacing: 0.02em;">${escapeHtml(cleanDayText)} &bull; Stop ${evIdx + 1} of ${allEvents.length}</div>
+                                </div>
+
+                                <div class="pdf-place-card">
+                                    <div class="pdf-avoid-break" style="border-bottom: ${bodyHtml ? '1px solid #e2e8f0' : 'none'}; padding-bottom: ${bodyHtml ? '10px' : '0'};">
+                                        ${placeTime ? `<div style="font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 3px;">${escapeHtml(placeTime)}</div>` : ''}
+                                        <h3 class="disney-font" style="font-size: 1.65rem; color: #1e293b; margin: 0; line-height: 1.25;">
+                                            ${escapeHtml(placeTitle)}${pageObj.isContinuation ? ' <span style="font-family: Nunito, sans-serif; font-size: 0.85rem; font-weight: 700; color: #64748b;">(Continued)</span>' : ''}
+                                        </h3>
+                                    </div>
+                                    ${bodyHtml}
+                                </div>
+                            </div>`;
+                    });
+                });
+            }
+
+            pdfWrapper.innerHTML = fullHtml;
+
+            const appEl = document.getElementById('printable-area');
+            const exportBtn = document.getElementById('pdf-export-btn');
+            const savedScrollY = window.scrollY;
+
+            if (appEl) appEl.style.display = 'none';
+            if (exportBtn) exportBtn.style.display = 'none';
+            document.body.appendChild(pdfWrapper);
+            window.scrollTo(0, 0);
+
+            // Compute exact proportional width & height for every image so html2canvas never stretches photos
+            const allImgs = Array.from(pdfWrapper.querySelectorAll('img'));
+            await Promise.all(allImgs.map(img => {
+                const applyNaturalProportion = () => {
+                    const nw = img.naturalWidth || 160;
+                    const nh = img.naturalHeight || 146;
+                    const maxW = 160;
+                    const maxH = 146;
+                    const scale = Math.min(maxW / nw, maxH / nh);
+                    const targetW = Math.round(nw * scale);
+                    const targetH = Math.round(nh * scale);
+                    img.style.width = targetW + 'px';
+                    img.style.height = targetH + 'px';
+                    img.setAttribute('width', targetW);
+                    img.setAttribute('height', targetH);
+                };
+                if (img.complete && img.naturalWidth) {
+                    applyNaturalProportion();
+                    return Promise.resolve();
+                }
+                return new Promise(res => {
+                    img.onload = () => { applyNaturalProportion(); res(); };
+                    img.onerror = () => res();
+                });
+            }));
+
+            // Allow browser layout engine one frame to paint the staged DOM
+            await new Promise(res => requestAnimationFrame(() => setTimeout(res, 120)));
+
+            const opt = {
+                margin:       0,
+                filename:     `${cleanFileName}_All_Days.pdf`,
+                image:        { type: 'jpeg', quality: 0.95 },
+                html2canvas:  { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, logging: false },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak:    { mode: ['css', 'legacy'], before: '.pdf-page-break', avoid: '.pdf-avoid-break' }
+            };
+
+            try {
+                await html2pdf().set(opt).from(pdfWrapper).save();
+                showToast("PDF downloaded with each place on its own page.");
+            } catch (err) {
+                console.error("PDF generation error:", err);
+                showToast("Error generating PDF.");
+            } finally {
+                if (pdfWrapper.parentNode) pdfWrapper.parentNode.removeChild(pdfWrapper);
+                if (loadingOverlay.parentNode) loadingOverlay.parentNode.removeChild(loadingOverlay);
+                if (appEl) appEl.style.display = '';
+                if (exportBtn) exportBtn.style.display = '';
+                window.scrollTo(0, savedScrollY);
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // GENERAL UTILS & NOTIFICATIONS
+        // ----------------------------------------------------------------------
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            toast.className = 'toast'; toast.innerText = message;
+            container.appendChild(toast);
+            setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 3200);
+        }
+
+        // ----------------------------------------------------------------------
+        // EXCEL PARSER CONTROLLERS
+        // ----------------------------------------------------------------------
+        function openExcelModal() {
+            const fileInput = document.getElementById('excel-file-input');
+            if (fileInput) fileInput.value = '';
+            document.getElementById('excel-modal').classList.add('active');
+        }
+
+        function downloadExcelTemplate() {
+            const sampleData = [
+                {
+                    "Emoticon": "✈️",
+                    "Day Title": "Day 0: Arrival Day",
+                    "Time": "02:00 PM",
+                    "Location Title": "Airport Arrival ✈️",
+                    "How to Reach": "Express train to city center",
+                    "Ticket Link": "https://example.com/tickets",
+                    "Additional Info": "Pick up local transit card at terminal."
+                },
+                {
+                    "Emoticon": "🏛️",
+                    "Day Title": "Day 1: City Sightseeing",
+                    "Time": "10:00 AM",
+                    "Location Title": "Historic Landmark 🏛️",
+                    "How to Reach": "Subway Line to Central Station, Exit 1",
+                    "Ticket Link": "Free entry",
+                    "Additional Info": "Best visited early in the morning."
+                }
+            ];
+            const worksheet = XLSX.utils.json_to_sheet(sampleData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Itinerary");
+            XLSX.writeFile(workbook, "Travel_Itinerary_Template.xlsx");
+        }
+
+        function processUploadedExcel() {
+            const fileInput = document.getElementById('excel-file-input');
+            if (!fileInput.files || fileInput.files.length === 0) { showToast("Please choose an Excel file first."); return; }
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = async function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const colAHeader = worksheet['A1'] ? String(worksheet['A1'].v).trim() : null;
+                    const jsonRows = XLSX.utils.sheet_to_json(worksheet, { raw: false });
+
+                    if (!jsonRows || jsonRows.length === 0) { showToast("No data found in Excel file."); return; }
+
+                    const dayBuckets = {};
+                    const orderedKeys = [];
+                    let lastAssignedKey = null;
+                    let sequentialDayCounter = 0;
+
+                    const trip = getCurrentTrip();
+                    if (!trip.tickets) trip.tickets = {};
+
+                    jsonRows.forEach((row, index) => {
+                        // Read Column A specifically for the circle emoticon (never show numbers)
+                        const colACell = colAHeader && row[colAHeader] !== undefined
+                            ? row[colAHeader]
+                            : (row["Emoticon"] !== undefined ? row["Emoticon"] : (row["Icon"] !== undefined ? row["Icon"] : (row["Day"] !== undefined ? row["Day"] : '')));
+                        const circleEmoticon = extractCircleEmoticon(colACell);
+
+                        const rawDayTitle = stripEmojis(row["Day Title"] || "");
+                        const dayNumFromTitle = rawDayTitle.match(/day\s*(\d+)/i);
+                        const colADigits = String(colACell || '').replace(/[^0-9]/g, '');
+
+                        let bucketKey = null;
+                        let sortOrder = 0;
+                        let resolvedDayText = '';
+
+                        if (dayNumFromTitle) {
+                            const dNum = parseInt(dayNumFromTitle[1], 10);
+                            bucketKey = `num_${dNum}`;
+                            sortOrder = dNum;
+                            resolvedDayText = rawDayTitle;
+                        } else if (rawDayTitle) {
+                            bucketKey = `title_${rawDayTitle.toLowerCase()}`;
+                            if (!dayBuckets[bucketKey]) {
+                                sortOrder = sequentialDayCounter++;
+                            } else {
+                                sortOrder = dayBuckets[bucketKey].sortOrder;
+                            }
+                            resolvedDayText = rawDayTitle;
+                        } else if (colADigits !== '') {
+                            const dNum = parseInt(colADigits, 10);
+                            bucketKey = `num_${dNum}`;
+                            sortOrder = dNum;
+                            resolvedDayText = `Day ${dNum}`;
+                        } else if (lastAssignedKey) {
+                            bucketKey = lastAssignedKey;
+                            sortOrder = dayBuckets[bucketKey].sortOrder;
+                            resolvedDayText = dayBuckets[bucketKey].dayText;
+                        } else {
+                            bucketKey = 'num_0';
+                            sortOrder = 0;
+                            resolvedDayText = 'Day 0';
+                        }
+
+                        lastAssignedKey = bucketKey;
+
+                        if (!dayBuckets[bucketKey]) {
+                            dayBuckets[bucketKey] = {
+                                sortOrder: sortOrder,
+                                dayText: resolvedDayText,
+                                events: []
+                            };
+                            orderedKeys.push(bucketKey);
+                        }
+
+                        // Preserve emoticons in Location Title
+                        const rawTitle = String(row["Location Title"] || row["Title"] || "Destination").replace(/\s+/g, ' ').trim();
+                        const eventId = `excel-d${sortOrder}-e${index}`;
+                        const ticketVal = (row["Ticket Link"] || row["Tickets"] || row["Ticket"] || "").trim();
+                        const additionalVal = stripEmojis(row["Additional Info"] || row["Fun Fact"] || "");
+
+                        const eventObj = {
+                            id: eventId,
+                            icon: circleEmoticon,
+                            time: stripEmojis(row["Time"] || ""),
+                            title: rawTitle,
+                            shortName: stripEmojis(row["Short Name"] || (rawTitle ? rawTitle.substring(0, 10) : "Stop")),
+                            brief: stripEmojis(row["Brief Description"] || row["Brief"] || ""),
+                            transit: stripEmojis(row["How to Reach"] || row["Transit"] || ""),
+                            ticketLink: ticketVal,
+                            additionalInfo: additionalVal
+                        };
+
+                        if (ticketVal) {
+                            const existingFiles = trip.tickets[eventId]?.files || [];
+                            trip.tickets[eventId] = {
+                                link: ticketVal,
+                                files: existingFiles
+                            };
+                        }
+
+                        dayBuckets[bucketKey].events.push(eventObj);
+                    });
+
+                    const parsedItinerary = orderedKeys
+                        .map(k => dayBuckets[k])
+                        .sort((a, b) => a.sortOrder - b.sortOrder)
+                        .map((bucket, idx) => ({
+                            dayText: bucket.dayText || `Day ${idx}`,
+                            events: bucket.events
+                        }));
+
+                    trip.itinerary = parsedItinerary;
+                    appState.currentDay = 0;
+                    await saveAllTrips();
+                    closeModal(true, 'excel-modal');
+                    renderTimeline();
+                    showToast("Itinerary imported.");
+
+                } catch (err) { console.error(err); showToast("Error parsing Excel file. Check column headers."); }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        async function clearItinerary() {
+            if (confirm("Clear the current trip itinerary and reset to a blank slate?")) {
+                getCurrentTrip().itinerary = null;
+                appState.currentDay = 0;
+                appState.adhocPlaces = {};
+                await saveAllTrips();
+                closeModal(true, 'excel-modal');
+                renderTimeline();
+                showToast("Itinerary cleared.");
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // TIMELINE RENDERER & CONTROLLERS
+        // ----------------------------------------------------------------------
+        function getEventById(id) {
+            const activeItinerary = getActiveItinerary();
+            if (id.startsWith('adhoc-')) {
+                for (const day in appState.adhocPlaces) {
+                    const found = appState.adhocPlaces[day].find(e => e.id === id);
+                    if (found) return found;
+                }
+                return null;
+            }
+            for (const day of activeItinerary) {
+                const found = day.events.find(e => e.id === id);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function applyAlternatingDayBackground(dayIndex) {
+            // Even days: Powder blue with white stripes; Odd days: Powder pink with white stripes
+            if (dayIndex % 2 === 0) {
+                document.body.className = 'theme-blue';
+            } else {
+                document.body.className = 'theme-pink';
+            }
+        }
+
+        function renderTimeline() {
+            const activeItinerary = getActiveItinerary();
+            const totalDays = getTotalDays();
+            const container = document.getElementById('timeline-container');
+            if (!container) return;
+
+            const controlsContainer = document.getElementById('controls-container');
+            applyAlternatingDayBackground(appState.currentDay);
+
+            // Fresh blank state when no Excel itinerary and no ad-hoc stops exist yet
+            if (totalDays === 0) {
+                document.getElementById('day-subtitle').innerText = "Fresh Start";
+                container.innerHTML = `
+                    <div class="bg-white/95 p-8 rounded-3xl border border-slate-200 shadow-sm text-center mt-4">
+                        <h2 class="text-3xl disney-font text-slate-800 mb-2">Ready for Your Journey</h2>
+                        <p class="text-sm font-semibold text-slate-500 mb-6 leading-relaxed">
+                            This diary is blank and ready for your trip. Import your Excel itinerary at the top left, or add your first stop below.
+                        </p>
+                        <button class="simple-btn btn-dark justify-center text-xs px-5 py-2.5" onclick="openExcelModal()">
+                            Import Excel Itinerary
+                        </button>
+                    </div>`;
+                if (controlsContainer) {
+                    controlsContainer.innerHTML = `
+                        <button class="simple-btn btn-primary-soft w-full justify-center" onclick="openAdhocModal()">
+                            + Add a Stop
+                        </button>`;
+                }
+                return;
+            }
+
+            container.innerHTML = '<div class="timeline-line"></div>';
+
+            if (appState.currentDay >= totalDays) {
+                document.getElementById('day-subtitle').innerText = "Trip Completed";
+                if (controlsContainer) {
+                    controlsContainer.innerHTML = `
+                        <div class="text-center bg-white/95 p-8 rounded-3xl border border-slate-200 shadow-sm">
+                            <h2 class="text-3xl mb-3 disney-font text-slate-800">Journey Complete</h2>
+                            <p class="font-semibold text-slate-600 text-sm mb-6">You have reached the end of your itinerary.</p>
+                            <div class="flex gap-3">
+                                <button class="simple-btn w-1/2 justify-center" onclick="prevDay()">Go Back</button>
+                                <button class="simple-btn btn-dark w-1/2 justify-center" onclick="resetTrip()">Restart Trip</button>
+                            </div>
+                        </div>`;
+                }
+                return;
+            }
+
+            if (controlsContainer) {
+                controlsContainer.innerHTML = `
+                    <button class="simple-btn btn-primary-soft w-full justify-center" onclick="openAdhocModal()">
+                        + Add a Stop
+                    </button>
+                    <div class="flex gap-3">
+                        <button class="simple-btn w-1/2 justify-center" id="btn-prev-day" onclick="prevDay()" style="display: ${appState.currentDay > 0 ? 'inline-flex' : 'none'}">
+                            Previous Day
+                        </button>
+                        <button class="simple-btn btn-dark ${appState.currentDay > 0 ? 'w-1/2' : 'w-full'} justify-center" onclick="nextDay()">
+                            Next Day
+                        </button>
+                    </div>`;
+            }
+
+            const currentDayData = activeItinerary[appState.currentDay] || { dayText: `Day ${appState.currentDay}`, events: [] };
+            const cleanDayText = stripEmojis(currentDayData.dayText) || `Day ${appState.currentDay}`;
+            document.getElementById('day-subtitle').innerText = cleanDayText;
+
+            const allEvents = getEventsForDay(appState.currentDay);
+
+            const dayHeader = document.createElement('div');
+            dayHeader.className = 'mb-6 mt-2 bg-white/95 px-5 py-3.5 rounded-2xl border border-slate-200 inline-block relative z-10 ml-8 shadow-sm';
+            dayHeader.innerHTML = `<h2 class="text-2xl disney-font text-slate-800">${escapeHtml(cleanDayText)}</h2>`;
+            container.appendChild(dayHeader);
+
+            allEvents.forEach((event) => {
+                if (!event) return;
+                const node = document.createElement('div');
+                node.className = 'event-node visible';
+
+                const isAdhoc = event.id.startsWith('adhoc-');
+                const eventIcon = extractCircleEmoticon(event.icon || '');
+                const eventTime = stripEmojis(event.time || '');
+                const eventTitle = String(event.title || 'Destination').trim();
+                const eventBrief = stripEmojis(event.brief || '');
+
+                let notesHTML = '';
+                if (journalData[event.id]) {
+                    const entries = journalData[event.id];
+                    entries.forEach((entry, entryIndex) => {
+                        let imagesHTML = '';
+                        if (entry.images && Array.isArray(entry.images) && entry.images.length > 0) {
+                            imagesHTML = `<div class="photo-grid">`;
+                            entry.images.forEach(img => {
+                                imagesHTML += `
+                                <div class="photo-frame">
+                                    <img src="${img}" alt="Memory" class="rounded-md w-full h-full object-cover">
+                                </div>`;
+                            });
+                            imagesHTML += `</div>`;
+                        }
+
+                        const moodLabel = normalizeMood(entry.mood);
+
+                        notesHTML += `
+                            <div class="memory-entry">
+                                <div class="flex items-center justify-between border-b border-slate-200 pb-2 mb-2">
+                                    <span class="bg-white text-slate-700 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-slate-300">${escapeHtml(moodLabel)}</span>
+                                    <button class="text-xs text-slate-600 hover:text-slate-900 font-bold px-2 py-0.5 rounded hover:bg-slate-200 transition-colors" onclick="openEditMemoryModal('${event.id}', ${entryIndex})">
+                                        Edit
+                                    </button>
+                                </div>
+                                ${imagesHTML}
+                            </div>`;
+                    });
+                }
+
+                node.innerHTML = `
+                    <div class="stop-badge-wrapper">
+                        <div class="stop-badge">${escapeHtml(eventIcon)}</div>
+                    </div>
+                    
+                    <div class="event-card">
+                        ${isAdhoc ? `
+                            <div class="flex justify-end gap-2 mb-2">
+                                <button class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold border border-slate-200" onclick="editAdhocPlace('${event.id}')">Edit</button>
+                                <button class="text-xs bg-slate-100 hover:bg-red-50 text-red-600 px-2.5 py-1 rounded-full font-bold border border-slate-200" onclick="deleteAdhocPlace('${event.id}')">Delete</button>
+                            </div>
+                        ` : ''}
+
+                        ${eventTime ? `<div class="inline-block bg-slate-100 px-3 py-0.5 rounded-full text-slate-600 font-bold text-xs mb-2 border border-slate-200">${escapeHtml(eventTime)}</div>` : ''}
+                        <h3 class="text-2xl disney-font mb-1.5 leading-snug text-slate-800">${escapeHtml(eventTitle)}</h3>
+                        ${eventBrief ? `<p class="text-sm text-slate-600 mb-3">${escapeHtml(eventBrief)}</p>` : ''}
+
+                        <div id="notes-container-${event.id}">${notesHTML}</div>
+
+                        <div class="mt-4 flex justify-between items-center">
+                            <button class="text-xs font-bold text-slate-600 hover:text-slate-900 underline" onclick="openModal('${event.id}')">Place Info & Tickets</button>
+                            <button class="simple-btn text-xs py-1.5 px-3.5" onclick="toggleNoteArea('${event.id}')">+ Add Memory</button>
+                        </div>
+
+                        <!-- Simplified Journal Input Form: Only Mood & Attach Photos -->
+                        <div class="hidden bg-slate-50 p-4 rounded-2xl border border-slate-200 mt-4 text-left" id="input-area-${event.id}">
+                            <label class="block font-bold text-xs text-slate-600 mb-2 uppercase tracking-wide">Mood</label>
+                            <div class="mood-selector flex flex-wrap gap-2 mb-4">
+                                <div>
+                                    <input type="radio" name="mood-${event.id}" id="m1-${event.id}" value="Excited">
+                                    <label for="m1-${event.id}">Excited</label>
+                                </div>
+                                <div>
+                                    <input type="radio" name="mood-${event.id}" id="m2-${event.id}" value="Happy" checked>
+                                    <label for="m2-${event.id}">Happy</label>
+                                </div>
+                                <div>
+                                    <input type="radio" name="mood-${event.id}" id="m3-${event.id}" value="Okay">
+                                    <label for="m3-${event.id}">Okay</label>
+                                </div>
+                                <div>
+                                    <input type="radio" name="mood-${event.id}" id="m4-${event.id}" value="Tired">
+                                    <label for="m4-${event.id}">Tired</label>
+                                </div>
+                            </div>
+
+                            <label class="block font-bold text-xs text-slate-600 mb-1 uppercase tracking-wide">Attach Photos</label>
+                            <input type="file" id="files-${event.id}" multiple accept="image/*" class="w-full p-2 border border-slate-300 rounded-xl mb-4 text-xs text-slate-600 bg-white">
+
+                            <button class="simple-btn btn-dark w-full justify-center" onclick="saveMemory('${event.id}')">Save Memory</button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(node);
+            });
+
+            setupScrollObserver();
+        }
+
+        async function nextDay() {
+            appState.currentDay++;
+            await saveState();
+            renderTimeline();
+            showToast("Moved to next day.");
+            window.scrollTo(0, 0);
+        }
+
+        async function prevDay() {
+            if (appState.currentDay > 0) {
+                appState.currentDay--;
+                await saveState();
+                renderTimeline();
+                showToast("Moved to previous day.");
+                window.scrollTo(0, 0);
+            }
+        }
+
+        async function resetTrip() {
+            if (confirm("Are you sure? This will reset day progression back to Day 0.")) {
+                appState.currentDay = 0;
+                await saveState();
+                renderTimeline();
+            }
+        }
+
+        function openModal(eventId) {
+            const ev = getEventById(eventId);
+            if (!ev) return;
+            document.getElementById('m-time-badge').innerText = stripEmojis(ev.time) || 'Place Info & Tickets';
+            document.getElementById('m-title').innerText = (ev.title || '').trim() || 'Details';
+            document.getElementById('m-transit').innerText = stripEmojis(ev.transit) || 'No transit info added.';
+            document.getElementById('m-additional').innerText = stripEmojis(ev.additionalInfo || ev.funFact) || 'No additional info added.';
+            
+            document.getElementById('m-ticket-event-id').value = eventId;
+            document.getElementById('m-ticket-input-area').classList.add('hidden');
+            renderTickets(eventId);
+
+            document.getElementById('detail-modal').classList.add('active');
+        }
+
+        function closeModal(event, modalId) {
+            if (event === true || (event && event.target && event.target.id === modalId)) {
+                document.getElementById(modalId).classList.remove('active');
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // AD-HOC EDIT / DELETE LOGIC
+        // ----------------------------------------------------------------------
+        function openAdhocModal() {
+            document.getElementById('adhoc-edit-id').value = '';
+            document.getElementById('adhoc-icon').value = '';
+            document.getElementById('adhoc-title').value = '';
+            document.getElementById('adhoc-time').value = '';
+            document.getElementById('adhoc-transit').value = '';
+            document.getElementById('adhoc-desc').value = '';
+            document.getElementById('adhoc-modal-title').innerText = "Add a Stop";
+            const fileEl = document.getElementById('adhoc-file');
+            if (fileEl) fileEl.value = '';
+            document.getElementById('adhoc-modal').classList.add('active');
+        }
+
+        function editAdhocPlace(id) {
+            const ev = getEventById(id);
+            if (!ev) return;
+            document.getElementById('adhoc-edit-id').value = id;
+            document.getElementById('adhoc-icon').value = extractCircleEmoticon(ev.icon || '');
+            document.getElementById('adhoc-title').value = (ev.title || '').trim();
+            document.getElementById('adhoc-time').value = (ev.time && ev.time !== 'Added Stop') ? stripEmojis(ev.time) : '';
+            document.getElementById('adhoc-transit').value = stripEmojis(ev.transit) || '';
+            document.getElementById('adhoc-desc').value = stripEmojis(ev.additionalInfo || ev.brief) || '';
+            document.getElementById('adhoc-modal-title').innerText = "Edit Stop";
+            document.getElementById('adhoc-modal').classList.add('active');
+        }
+
+        async function deleteAdhocPlace(id) {
+            if (confirm("Are you sure you want to delete this stop?")) {
+                appState.adhocPlaces[appState.currentDay] = appState.adhocPlaces[appState.currentDay].filter(e => e.id !== id);
+                if (journalData[id]) delete journalData[id];
+                await saveState();
+                await saveJournalData();
+                renderTimeline();
+                showToast("Stop removed.");
+            }
+        }
+
+        function resizeImage(file, maxWidth, maxHeight, callback) {
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width; let height = img.height;
+                    if (width > height) { if (width > maxWidth) { height *= maxWidth / width; width = maxWidth; } } 
+                    else { if (height > maxHeight) { width *= maxHeight / height; height = maxHeight; } }
+                    canvas.width = width; canvas.height = height;
+                    const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, width, height);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.75); 
+                    callback(dataUrl);
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function saveAdhocPlace() {
+            const editId = document.getElementById('adhoc-edit-id').value;
+            const iconVal = extractCircleEmoticon(document.getElementById('adhoc-icon').value);
+            const title = document.getElementById('adhoc-title').value.replace(/\s+/g, ' ').trim();
+            const timeVal = stripEmojis(document.getElementById('adhoc-time').value.trim());
+            const transitVal = stripEmojis(document.getElementById('adhoc-transit').value.trim());
+            const desc = stripEmojis(document.getElementById('adhoc-desc').value.trim());
+            const fileInput = document.getElementById('adhoc-file');
+            const files = fileInput ? fileInput.files : [];
+
+            if (!title) { showToast("Please enter a place name."); return; }
+
+            let images = [];
+            if (files && files.length > 0) {
+                const promises = Array.from(files).map(file => new Promise(resolve => resizeImage(file, 800, 800, resolve)));
+                images = await Promise.all(promises);
+            }
+
+            if (!appState.adhocPlaces[appState.currentDay]) appState.adhocPlaces[appState.currentDay] = [];
+
+            if (editId) {
+                const idx = appState.adhocPlaces[appState.currentDay].findIndex(e => e.id === editId);
+                if (idx > -1) {
+                    appState.adhocPlaces[appState.currentDay][idx].icon = iconVal;
+                    appState.adhocPlaces[appState.currentDay][idx].title = title;
+                    appState.adhocPlaces[appState.currentDay][idx].shortName = stripEmojis(title).substring(0, 10) || "Stop";
+                    appState.adhocPlaces[appState.currentDay][idx].time = timeVal || "Added Stop";
+                    appState.adhocPlaces[appState.currentDay][idx].transit = transitVal || "Added during the trip.";
+                    appState.adhocPlaces[appState.currentDay][idx].additionalInfo = desc || "Added during the trip.";
+                    appState.adhocPlaces[appState.currentDay][idx].brief = desc;
+                }
+                if (images.length > 0) {
+                    if (!journalData[editId]) journalData[editId] = [];
+                    journalData[editId].push({ type: 'memory', mood: 'Happy', images: images });
+                }
+                showToast("Stop updated.");
+            } else {
+                const newId = 'adhoc-' + Date.now();
+                const newPlace = {
+                    id: newId,
+                    icon: iconVal,
+                    time: timeVal || "Added Stop",
+                    title: title,
+                    shortName: stripEmojis(title).substring(0, 10) || "Stop",
+                    brief: desc || "",
+                    transit: transitVal || "Added during the trip.",
+                    additionalInfo: desc || "Added during the trip."
+                };
+                appState.adhocPlaces[appState.currentDay].push(newPlace);
+                if (images.length > 0) {
+                    if (!journalData[newId]) journalData[newId] = [];
+                    journalData[newId].push({ type: 'memory', mood: 'Happy', images: images });
+                }
+                showToast(parseTimeToMinutes(timeVal) !== null ? "Stop added in chronological order." : "New stop added.");
+            }
+
+            await saveState();
+            await saveJournalData(); 
+            closeModal(true, 'adhoc-modal');
+            renderTimeline();
+        }
+
+        function toggleNoteArea(eventId) {
+            const el = document.getElementById(`input-area-${eventId}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        async function saveMemory(eventId) {
+            const moodRadio = document.querySelector(`input[name="mood-${eventId}"]:checked`);
+            const mood = moodRadio ? moodRadio.value : 'Happy';
+            const fileInput = document.getElementById(`files-${eventId}`);
+            const files = fileInput ? fileInput.files : [];
+
+            let images = [];
+            if (files && files.length > 0) {
+                showToast("Saving photos...");
+                const promises = Array.from(files).map(file => new Promise(resolve => resizeImage(file, 800, 800, resolve)));
+                images = await Promise.all(promises);
+            }
+
+            if (!journalData[eventId]) journalData[eventId] = [];
+            journalData[eventId].push({ type: 'memory', mood: mood, images: images });
+
+            await saveJournalData();
+            renderTimeline();
+            showToast("Memory saved.");
+        }
+
+        // ----------------------------------------------------------------------
+        // EDIT MEMORY CONTROLLERS (Only Mood & Photos)
+        // ----------------------------------------------------------------------
+        let currentEditingEventId = null;
+        let currentEditingIndex = null;
+        let editingImages = [];
+
+        function openEditMemoryModal(eventId, index) {
+            currentEditingEventId = eventId;
+            currentEditingIndex = index;
+            const entry = journalData[eventId]?.[index];
+            if (!entry) return;
+
+            const moodValue = normalizeMood(entry.mood);
+            const moodRadio = document.querySelector(`input[name="edit-mood"][value="${moodValue}"]`);
+            if (moodRadio) moodRadio.checked = true;
+
+            editingImages = entry.images ? [...entry.images] : [];
+            const fileInput = document.getElementById('edit-files');
+            if (fileInput) fileInput.value = '';
+
+            renderEditPhotoGrid();
+            document.getElementById('edit-memory-modal').classList.add('active');
+        }
+
+        function renderEditPhotoGrid() {
+            const container = document.getElementById('edit-photo-grid');
+            if (!container) return;
+            if (editingImages.length === 0) { container.innerHTML = `<span class="text-xs text-slate-400 font-semibold p-2">No photos attached</span>`; return; }
+            container.innerHTML = editingImages.map((img, idx) => `
+                <div class="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 shadow-sm">
+                    <img src="${img}" class="w-full h-full object-cover">
+                    <button class="absolute top-0 right-0 bg-slate-800 text-white rounded-bl-lg text-xs w-5 h-5 flex items-center justify-center font-bold" onclick="removeEditPhoto(${idx})" title="Remove photo">&times;</button>
+                </div>
+            `).join('');
+        }
+
+        function removeEditPhoto(idx) { editingImages.splice(idx, 1); renderEditPhotoGrid(); }
+
+        async function saveEditedMemory() {
+            if (!currentEditingEventId || currentEditingIndex === null) return;
+            const moodRadio = document.querySelector(`input[name="edit-mood"]:checked`);
+            const mood = moodRadio ? moodRadio.value : 'Happy';
+            const fileInput = document.getElementById('edit-files');
+            const files = fileInput ? fileInput.files : [];
+
+            let newImages = [];
+            if (files && files.length > 0) {
+                showToast("Processing new photos...");
+                const promises = Array.from(files).map(file => new Promise(resolve => resizeImage(file, 800, 800, resolve)));
+                newImages = await Promise.all(promises);
+            }
+
+            const updatedImages = [...editingImages, ...newImages];
+            journalData[currentEditingEventId][currentEditingIndex] = { type: 'memory', mood: mood, images: updatedImages };
+
+            await saveJournalData();
+            closeModal(true, 'edit-memory-modal');
+            renderTimeline();
+            showToast("Memory updated.");
+        }
+
+        async function deleteMemoryEntry() {
+            if (!currentEditingEventId || currentEditingIndex === null) return;
+            journalData[currentEditingEventId].splice(currentEditingIndex, 1);
+            if (journalData[currentEditingEventId].length === 0) delete journalData[currentEditingEventId];
+            await saveJournalData();
+            closeModal(true, 'edit-memory-modal');
+            renderTimeline();
+            showToast("Memory deleted.");
+        }
+
+        function setupScrollObserver() {
+            const nodes = document.querySelectorAll('.event-node');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => { if (entry.isIntersecting) entry.target.classList.add('visible'); });
+            }, { threshold: 0.1 });
+            nodes.forEach(node => observer.observe(node));
+        }
+
+        // ----------------------------------------------------------------------
+        // TICKET CONTROLLERS (Supports Excel Pre-loaded Links/Notes + File Uploads)
+        // ----------------------------------------------------------------------
+        function toggleTicketInput() {
+            const el = document.getElementById('m-ticket-input-area');
+            if (el) el.classList.toggle('hidden');
+        }
+
+        function renderTickets(eventId) {
+            const container = document.getElementById('m-ticket-display');
+            const trip = getCurrentTrip();
+            if (!trip.tickets) trip.tickets = {};
+            const ev = getEventById(eventId);
+            const ticketData = trip.tickets[eventId] || (ev && ev.ticketLink ? { link: ev.ticketLink, files: [] } : null);
+            
+            container.innerHTML = '';
+            if (ticketData && ((ticketData.files && ticketData.files.length > 0) || ticketData.link)) {
+                container.classList.remove('hidden');
+                if (ticketData.link) {
+                    const isUrl = /^https?:\/\//i.test(ticketData.link.trim());
+                    if (isUrl) {
+                        container.innerHTML += `<a href="${escapeHtml(ticketData.link)}" target="_blank" class="text-xs text-blue-700 font-bold hover:underline break-all mb-1 block">Link: ${escapeHtml(ticketData.link)}</a>`;
+                    } else {
+                        container.innerHTML += `<p class="text-xs text-slate-700 font-semibold mb-1 block">${escapeHtml(ticketData.link)}</p>`;
+                    }
+                }
+                if (ticketData.files && ticketData.files.length > 0) {
+                    ticketData.files.forEach((file, idx) => {
+                        const name = file.name || `Attachment ${idx + 1}`;
+                        container.innerHTML += `<a href="${file.data}" download="${escapeHtml(name)}" class="text-xs text-slate-700 font-bold hover:underline block truncate" title="${escapeHtml(name)}">File: ${escapeHtml(name)}</a>`;
+                    });
+                }
+                document.getElementById('m-ticket-link').value = ticketData.link || '';
+            } else {
+                container.classList.remove('hidden');
+                container.innerHTML = `<p class="text-xs text-slate-400 font-semibold">No tickets attached yet.</p>`;
+                document.getElementById('m-ticket-link').value = '';
+            }
+            document.getElementById('m-ticket-files').value = '';
+        }
+
+        async function saveTicket() {
+            const eventId = document.getElementById('m-ticket-event-id').value;
+            if (!eventId) return;
+            
+            const link = document.getElementById('m-ticket-link').value.trim();
+            const fileInput = document.getElementById('m-ticket-files');
+            const files = fileInput.files;
+            
+            const trip = getCurrentTrip();
+            if (!trip.tickets) trip.tickets = {};
+            
+            let savedFiles = trip.tickets[eventId]?.files || [];
+            
+            if (files && files.length > 0) {
+                showToast("Attaching tickets...");
+                const promises = Array.from(files).map(file => new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onload = e => resolve({ name: file.name, type: file.type, data: e.target.result });
+                    reader.readAsDataURL(file);
+                }));
+                const newFiles = await Promise.all(promises);
+                savedFiles = [...savedFiles, ...newFiles];
+            }
+            
+            trip.tickets[eventId] = { link: link, files: savedFiles };
+            await saveAllTrips();
+            renderTickets(eventId);
+            document.getElementById('m-ticket-input-area').classList.add('hidden');
+            showToast("Ticket saved.");
+        }
+
+        window.onload = () => { initStorage(); };
+    </script>
+</body>
+</html>
